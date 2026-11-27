@@ -229,19 +229,31 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   player: {fileID: 786233940880630629, guid: 9d2f02760292ffb4288f7146760729c8, type: 3}
-  moveSpeed: 60
-  rushSpeed: 25
-  rotationSpeed: 5
-  wanderRadius: 30
-  wanderChangeInterval: 10
-  detectDistance: 80
-  attackDistance: 6000
-  fireInterval: 1
-  fireAngle: 15
-  bulletDamage: 15
-  attackMoveRatio: 0.35
+  visualModel: {fileID: 7466052395463374103}
+  pursuitSpeed: 45
+  attackSpeed: 32
+  breakAwaySpeed: 48
+  turnSpeed: 110
+  maxBankAngle: 55
+  bankSmooth: 5
+  attackStartDistance: 85
+  attackDuration: 4
+  breakDistance: 16
+  breakAwayMinDuration: 1.5
+  breakAwayMaxDuration: 4
+  returnDistance: 95
   bulletPrefab: {fileID: 966389669659179266, guid: 721a428069bfde24986473af75e147f9, type: 3}
   muzzle: {fileID: 3326395791201272461}
+  bulletDamage: 15
+  fireInterval: 1
+  fireRange: 85
+  fireAngle: 15
+  bulletSpeed: 110
+  maxPredictionTime: 2
+  velocitySmooth: 8
+  maxTrackedSpeed: 70
+  showAimDebug: 1
+  state: 0
 --- !u!65 &500086028756719653
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -280,6 +292,7 @@ MonoBehaviour:
   maxShield: 50
   shieldRegenDelay: 3
   shieldRegenPerSecond: 15
+  explosionScale: 1
 --- !u!1 &7847687965804716775
 GameObject:
   m_ObjectHideFlags: 0

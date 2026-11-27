@@ -24,6 +24,9 @@ public class ShipHealth : MonoBehaviour
     public float shieldRegenDelay = 3f;
     public float shieldRegenPerSecond = 15f;
 
+    [Header("撃破エフェクト")]
+    public float explosionScale = 1f;
+
     public int CurrentHP { get; private set; }
     public int MaxHP => maxHP;
 
@@ -53,7 +56,9 @@ public class ShipHealth : MonoBehaviour
         RecoverShield();
     }
 
+    // ====================================
     // シールド回復
+    // ====================================
     void RecoverShield()
     {
         if (maxShield <= 0) return;
@@ -68,12 +73,14 @@ public class ShipHealth : MonoBehaviour
             return;
 
         regenAccumulator +=
-            Mathf.Max(0f, shieldRegenPerSecond) * Time.deltaTime;
+            Mathf.Max(0f, shieldRegenPerSecond) *
+            Time.deltaTime;
 
         int recoverAmount =
             Mathf.FloorToInt(regenAccumulator);
 
-        if (recoverAmount <= 0) return;
+        if (recoverAmount <= 0)
+            return;
 
         regenAccumulator -= recoverAmount;
 
@@ -83,15 +90,18 @@ public class ShipHealth : MonoBehaviour
         );
     }
 
+    // ====================================
     // ダメージ処理
+    // ====================================
     public void TakeDamage(int damage)
     {
-        if (isDead || damage <= 0) return;
+        if (isDead || damage <= 0)
+            return;
 
         lastDamageTime = Time.time;
         regenAccumulator = 0f;
 
-        // シールドが優先してダメージを受ける
+        // シールド優先
         if (CurrentShield > 0)
         {
             int shieldDamage =
@@ -101,7 +111,7 @@ public class ShipHealth : MonoBehaviour
             damage -= shieldDamage;
         }
 
-        // 余ったダメージを機体HPに適用
+        // 残りダメージをHPへ
         if (damage > 0)
         {
             CurrentHP = Mathf.Max(
@@ -111,8 +121,7 @@ public class ShipHealth : MonoBehaviour
         }
 
         Debug.Log(
-            $"{name} 被弾 " +
-            $"HP:{CurrentHP}/{maxHP} " +
+            $"{name} HP:{CurrentHP}/{maxHP} " +
             $"Shield:{CurrentShield}/{maxShield}"
         );
 
@@ -122,6 +131,9 @@ public class ShipHealth : MonoBehaviour
         }
     }
 
+    // ====================================
+    // 撃破処理
+    // ====================================
     void Die()
     {
         if (isDead) return;
@@ -134,7 +146,16 @@ public class ShipHealth : MonoBehaviour
         }
         else
         {
+            // 爆発エフェクト
+            SpaceBattleVFX.PlayExplosion(
+                transform.position,
+                explosionScale
+            );
+
+            // 撃墜数の加算
             GameManager.Instance?.EnemyDefeated();
+
+            // 敵本体を削除
             Destroy(gameObject);
         }
     }

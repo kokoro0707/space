@@ -4895,16 +4895,30 @@ MonoBehaviour:
   moveSpeed: 40
   rushSpeed: 25
   rotationSpeed: 5
-  wanderRadius: 30
-  wanderChangeInterval: 3
   detectDistance: 9000
   attackDistance: 6000
-  fireInterval: 1
-  fireAngle: 15
-  bulletDamage: 15
-  attackMoveRatio: 0.35
+  orbitSpeed: 14
+  preferredOrbitDistance: 25
+  orbitCorrectionStrength: 1.2
+  orbitDuration: 3
+  orbitExitMargin: 5
+  verticalOrbitAmount: 0.3
+  verticalOrbitFrequency: 1.5
+  breakAwayDuration: 2
+  breakAwaySpeed: 28
+  minChaseTime: 0.8
+  retreatDistance: 12
+  retreatExitDistance: 20
+  retreatSpeed: 23
+  wanderRadius: 30
+  wanderChangeInterval: 3
   bulletPrefab: {fileID: 966389669659179266, guid: 721a428069bfde24986473af75e147f9, type: 3}
   muzzle: {fileID: 6865410897066326443}
+  fireInterval: 1
+  bulletDamage: 15
+  fireAngle: 15
+  shootWhileRetreating: 1
+  state: 0
 --- !u!114 &-4082985603472710013
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4919,6 +4933,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ShipHealth
   team: 1
   maxHP: 100
+  maxShield: 0
+  shieldRegenDelay: 3
+  shieldRegenPerSecond: 15
+  explosionScale: 1.5
 --- !u!1 &174976
 GameObject:
   m_ObjectHideFlags: 0

@@ -6,487 +6,441 @@ public class EnemyAI : MonoBehaviour
     [Header("ターゲット")]
     public Transform player;
 
-    [Header("基本移動")]
-    public float moveSpeed = 15f;
-    public float rushSpeed = 25f;
-    public float rotationSpeed = 5f;
+    [Header("機体モデル")]
+    public Transform visualModel;
 
-    [Header("索敵・攻撃距離")]
-    public float detectDistance = 70f;
-    public float attackDistance = 35f;
+    [Header("飛行性能")]
+    public float chaseSpeed = 60f;
+    public float breakAwaySpeed = 68f;
+    public float acceleration = 60f;
+    public float turnSpeed = 160f;
 
-    [Header("旋回攻撃")]
-    public float orbitSpeed = 14f;
-    public float preferredOrbitDistance = 25f;
-    public float orbitCorrectionStrength = 1.2f;
+    [Header("追跡設定")]
+    [Range(0f, 1f)]
+    public float chasePrediction = 0.25f;
 
-    [Header("旋回時間")]
-    public float orbitDuration = 3f;
-    public float orbitExitMargin = 5f;
+    [Header("すれ違い時の回避")]
+    public float minDistance = 9f;
+    public float passDistance = 25f;
+    public float breakAwayDuration = 0.85f;
 
-    [Header("上下移動")]
-    public float verticalOrbitAmount = 0.3f;
-    public float verticalOrbitFrequency = 1.5f;
+    [Header("機体のロール")]
+    public float maxBankAngle = 55f;
+    public float bankSmooth = 5f;
 
-    [Header("通常の離脱")]
-    public float breakAwayDuration = 2f;
-    public float breakAwaySpeed = 28f;
-    public float minChaseTime = 0.8f;
-
-    [Header("近距離の緊急離脱")]
-    public float retreatDistance = 12f;
-    public float retreatExitDistance = 20f;
-    public float retreatSpeed = 23f;
-
-    [Header("ランダム移動")]
-    public float wanderRadius = 30f;
-    public float wanderChangeInterval = 3f;
-
-    [Header("射撃")]
+    [Header("射撃設定")]
     public GameObject bulletPrefab;
     public Transform muzzle;
-    public float fireInterval = 1f;
     public int bulletDamage = 15;
-    public float fireAngle = 20f;
-    public bool shootWhileRetreating = true;
+    public float fireInterval = 0.5f;
+    public float fireRange = 110f;
+    public float fireAngle = 18f;
+    public float bulletSpeed = 120f;
 
-    private float fireTimer;
-    private float stateTimer;
-    private float wanderTimer;
+    [Header("予測射撃")]
+    public float maxPredictionTime = 2f;
+    public float velocitySmooth = 8f;
+    public float maxTrackedSpeed = 100f;
 
-    private Vector3 wanderTarget;
-    private Vector3 breakAwayDirection;
-
-    private int orbitDirection;
-    private float orbitPhase;
+    [Header("デバッグ")]
+    public bool showAimDebug = false;
 
     private enum State
     {
-        Rush,
-        Wander,
         Chase,
-        OrbitAttack,
-        Retreat,
         BreakAway
     }
 
     [SerializeField]
-    private State state = State.Rush;
+    private State state = State.Chase;
+
+    private float currentSpeed;
+    private float fireTimer;
+    private float breakTimer;
+
+    private Vector3 breakDirection;
+
+    private Vector3 lastPlayerPosition;
+    private Vector3 playerVelocity;
+    private bool hasPlayerPosition;
+
+    private Quaternion initialModelRotation;
+    private float currentBank;
 
     void Start()
     {
-        state = State.Rush;
-        stateTimer = 0f;
-
-        orbitDirection =
-            Random.value < 0.5f ? -1 : 1;
-
-        orbitPhase =
-            Random.Range(0f, Mathf.PI * 2f);
+        state = State.Chase;
+        currentSpeed = chaseSpeed;
 
         fireTimer = Random.Range(
             0f,
             Mathf.Max(0.01f, fireInterval)
         );
 
-        SetRandomWanderPoint();
+        if (visualModel == transform)
+        {
+            Debug.LogWarning(
+                "Visual Modelには子の機体モデルを設定してください",
+                this
+            );
+
+            visualModel = null;
+        }
+
+        if (visualModel != null)
+        {
+            initialModelRotation =
+                visualModel.localRotation;
+        }
     }
 
+    // Spawnerからプレイヤーを受け取る
     public void SetPlayer(Transform target)
     {
         player = target;
+        hasPlayerPosition = false;
+        playerVelocity = Vector3.zero;
     }
 
     void Update()
     {
-        if (player == null) return;
+        if (player == null || Time.deltaTime <= 0f)
+            return;
 
-        stateTimer += Time.deltaTime;
+        UpdatePlayerVelocity();
+
         fireTimer += Time.deltaTime;
 
-        float distance = Vector3.Distance(
-            transform.position,
-            player.position
-        );
-
-        UpdateState(distance);
-
-        switch (state)
+        if (state == State.Chase)
         {
-            case State.Rush:
-                RushToPlayer();
-                break;
-
-            case State.Wander:
-                Wander();
-                break;
-
-            case State.Chase:
-                ChasePlayer();
-                break;
-
-            case State.OrbitAttack:
-                OrbitAttack(distance);
-                break;
-
-            case State.Retreat:
-                RetreatFromPlayer();
-                break;
-
-            case State.BreakAway:
-                BreakAway();
-                break;
-        }
-
-        if (state == State.OrbitAttack ||
-            (state == State.Retreat &&
-             shootWhileRetreating))
-        {
-            TryShoot();
-        }
-    }
-
-    // =====================================
-    // 状態遷移
-    // =====================================
-    void UpdateState(float distance)
-    {
-        switch (state)
-        {
-            case State.Rush:
-                if (distance <= detectDistance)
-                    ChangeState(State.Chase);
-                return;
-
-            case State.BreakAway:
-                // 指定時間が経過するまで離脱を続ける
-                if (stateTimer >= breakAwayDuration)
-                    ChangeState(State.Chase);
-                return;
-
-            case State.Retreat:
-                // 近すぎる場合は十分に距離を取る
-                if (distance >= retreatExitDistance)
-                    ChangeState(State.BreakAway);
-                return;
-
-            case State.OrbitAttack:
-                if (distance <= retreatDistance)
-                {
-                    ChangeState(State.Retreat);
-                }
-                else if (distance >
-                    attackDistance + orbitExitMargin)
-                {
-                    ChangeState(State.Chase);
-                }
-                else if (stateTimer >= orbitDuration)
-                {
-                    // 旋回時間が終わったら離脱
-                    ChangeState(State.BreakAway);
-                }
-                return;
-        }
-
-        // Wanderから復帰
-        if (state == State.Wander &&
-            distance <= detectDistance)
-        {
-            ChangeState(State.Chase);
-            return;
-        }
-
-        if (distance <= retreatDistance)
-        {
-            ChangeState(State.Retreat);
-        }
-        else if (distance <= attackDistance &&
-                 stateTimer >= minChaseTime)
-        {
-            ChangeState(State.OrbitAttack);
-        }
-        else if (distance <= detectDistance)
-        {
-            ChangeState(State.Chase);
+            ChasePlayer();
         }
         else
         {
-            ChangeState(State.Wander);
+            BreakAway();
         }
     }
 
-    // =====================================
-    // 状態変更時の初期化
-    // =====================================
-    void ChangeState(State nextState)
+    // ====================================
+    // プレイヤーの速度を取得
+    // ====================================
+    void UpdatePlayerVelocity()
     {
-        if (state == nextState) return;
-
-        state = nextState;
-        stateTimer = 0f;
-
-        if (state == State.Wander)
+        if (!hasPlayerPosition)
         {
-            SetRandomWanderPoint();
+            lastPlayerPosition = player.position;
+            hasPlayerPosition = true;
+            return;
         }
 
-        if (state == State.BreakAway)
-        {
-            SetBreakAwayDirection();
-        }
-    }
-
-    // =====================================
-    // 急接近
-    // =====================================
-    void RushToPlayer()
-    {
-        RotateTowards(player.position);
-
-        transform.position +=
-            transform.forward *
-            rushSpeed *
+        Vector3 velocity =
+            (player.position - lastPlayerPosition) /
             Time.deltaTime;
+
+        velocity = Vector3.ClampMagnitude(
+            velocity,
+            maxTrackedSpeed
+        );
+
+        float t = 1f - Mathf.Exp(
+            -velocitySmooth * Time.deltaTime
+        );
+
+        playerVelocity = Vector3.Lerp(
+            playerVelocity,
+            velocity,
+            t
+        );
+
+        lastPlayerPosition = player.position;
     }
 
-    // =====================================
-    // 追跡
-    // =====================================
+    // ====================================
+    // プレイヤーを積極的に追跡
+    // ====================================
     void ChasePlayer()
     {
-        RotateTowards(player.position);
-
-        transform.position +=
-            transform.forward *
-            moveSpeed *
-            Time.deltaTime;
-    }
-
-    // =====================================
-    // 旋回攻撃
-    // =====================================
-    void OrbitAttack(float distance)
-    {
-        RotateTowards(player.position);
-
         Vector3 toPlayer =
-            (player.position - transform.position).normalized;
+            player.position - transform.position;
 
-        Vector3 tangent =
-            GetOrbitTangent(toPlayer);
+        float distance = toPlayer.magnitude;
 
-        float distanceError =
-            distance - preferredOrbitDistance;
+        if (distance < 0.001f)
+            return;
 
-        float correction = Mathf.Clamp(
-            distanceError /
-            Mathf.Max(1f, preferredOrbitDistance * 0.4f),
-            -1f,
-            1f
+        float facing = Vector3.Dot(
+            transform.forward,
+            toPlayer.normalized
         );
 
-        Vector3 moveDirection =
-            tangent +
-            toPlayer * correction *
-            orbitCorrectionStrength;
+        // 接近しすぎた場合
+        bool tooClose = distance <= minDistance;
 
-        float verticalMove = Mathf.Sin(
-            Time.time * verticalOrbitFrequency + orbitPhase
-        ) * verticalOrbitAmount;
+        // プレイヤーを通り過ぎた場合
+        bool passed =
+            distance <= passDistance &&
+            facing < -0.35f;
 
-        moveDirection +=
-            Vector3.up * verticalMove;
-
-        MoveWorld(moveDirection, orbitSpeed);
-    }
-
-    // =====================================
-    // 通常離脱：一定方向へ飛び去る
-    // =====================================
-    void SetBreakAwayDirection()
-    {
-        Vector3 away =
-            transform.position - player.position;
-
-        if (away.sqrMagnitude < 0.001f)
-            away = -transform.forward;
-
-        away.Normalize();
-
-        Vector3 tangent =
-            GetOrbitTangent(-away);
-
-        breakAwayDirection =
-            (away + tangent * 0.4f).normalized;
-    }
-
-    void BreakAway()
-    {
-        // 離脱する方向へ機首を向ける
-        RotateTowards(
-            transform.position + breakAwayDirection
-        );
-
-        MoveWorld(
-            breakAwayDirection,
-            breakAwaySpeed
-        );
-    }
-
-    // =====================================
-    // 近距離の緊急離脱
-    // =====================================
-    void RetreatFromPlayer()
-    {
-        RotateTowards(player.position);
-
-        Vector3 away =
-            transform.position - player.position;
-
-        if (away.sqrMagnitude < 0.001f)
-            away = -transform.forward;
-
-        away.Normalize();
-
-        Vector3 tangent =
-            GetOrbitTangent(-away);
-
-        Vector3 moveDirection =
-            away + tangent * 0.6f;
-
-        MoveWorld(moveDirection, retreatSpeed);
-    }
-
-    // =====================================
-    // ランダム移動
-    // =====================================
-    void Wander()
-    {
-        wanderTimer += Time.deltaTime;
-
-        float distance = Vector3.Distance(
-            transform.position,
-            wanderTarget
-        );
-
-        if (wanderTimer >= wanderChangeInterval ||
-            distance < 3f)
+        if (tooClose || passed)
         {
-            SetRandomWanderPoint();
+            StartBreakAway();
+            BreakAway();
+            return;
         }
 
-        RotateTowards(wanderTarget);
+        // 予測地点を少しだけ追跡に利用
+        Vector3 predicted =
+            PredictAimPoint(transform.position);
 
-        transform.position +=
-            transform.forward *
-            moveSpeed *
-            Time.deltaTime;
+        Vector3 chaseTarget = Vector3.Lerp(
+            player.position,
+            predicted,
+            chasePrediction
+        );
+
+        FlyTowards(
+            chaseTarget - transform.position,
+            chaseSpeed
+        );
+
+        // 追跡中も射撃する
+        TryShoot(distance);
     }
 
-    void SetRandomWanderPoint()
+    // ====================================
+    // 一時的な離脱開始
+    // ====================================
+    void StartBreakAway()
     {
-        wanderTimer = 0f;
+        state = State.BreakAway;
+        breakTimer = breakAwayDuration;
 
-        Vector3 center =
-            player != null
-            ? player.position
-            : transform.position;
+        Vector3 away =
+            transform.position - player.position;
 
-        wanderTarget =
-            center +
-            Random.insideUnitSphere * wanderRadius;
+        if (away.sqrMagnitude < 0.001f)
+        {
+            away = transform.right;
+        }
+
+        away.Normalize();
+
+        float side = Random.value < 0.5f
+            ? -1f
+            : 1f;
+
+        // 前進しながら横方向へ抜ける
+        breakDirection = (
+            transform.forward * 0.5f +
+            away * 1.2f +
+            transform.right * side * 0.5f
+        ).normalized;
+
+        if (breakDirection.sqrMagnitude < 0.001f)
+        {
+            breakDirection = away;
+        }
     }
 
-    // =====================================
-    // 旋回方向
-    // =====================================
-    Vector3 GetOrbitTangent(Vector3 toPlayer)
+    // ====================================
+    // 短時間だけ離脱
+    // ====================================
+    void BreakAway()
     {
-        Vector3 axis =
-            Mathf.Abs(Vector3.Dot(
-                toPlayer,
-                Vector3.up
-            )) > 0.95f
-            ? Vector3.forward
-            : Vector3.up;
+        FlyTowards(
+            breakDirection,
+            breakAwaySpeed
+        );
 
-        Vector3 tangent =
-            Vector3.Cross(axis, toPlayer);
+        breakTimer -= Time.deltaTime;
 
-        if (tangent.sqrMagnitude < 0.0001f)
-            tangent = transform.right;
-
-        return tangent.normalized * orbitDirection;
+        if (breakTimer <= 0f)
+        {
+            state = State.Chase;
+        }
     }
 
-    // =====================================
-    // 移動
-    // =====================================
-    void MoveWorld(Vector3 direction, float speed)
+    // ====================================
+    // 戦闘機の飛行
+    // ====================================
+    void FlyTowards(
+        Vector3 direction,
+        float targetSpeed)
     {
-        if (direction.sqrMagnitude < 0.0001f)
+        if (direction.sqrMagnitude < 0.001f)
             return;
 
-        transform.position +=
-            direction.normalized *
-            speed *
-            Time.deltaTime;
-    }
+        direction.Normalize();
 
-    // =====================================
-    // 回転
-    // =====================================
-    void RotateTowards(Vector3 target)
-    {
-        Vector3 direction =
-            target - transform.position;
+        // 機体の現在の上方向を基準に旋回
+        Vector3 up = transform.up;
 
-        if (direction.sqrMagnitude < 0.0001f)
-            return;
+        if (Mathf.Abs(Vector3.Dot(
+            direction, up)) > 0.98f)
+        {
+            up = transform.right;
+        }
 
         Quaternion targetRotation =
             Quaternion.LookRotation(
-                direction.normalized
+                direction,
+                up
             );
 
-        transform.rotation = Quaternion.Slerp(
+        // 急激に回転しない
+        transform.rotation = Quaternion.RotateTowards(
             transform.rotation,
             targetRotation,
-            Time.deltaTime * rotationSpeed
+            turnSpeed * Time.deltaTime
         );
+
+        // 加速・減速
+        currentSpeed = Mathf.MoveTowards(
+            currentSpeed,
+            targetSpeed,
+            acceleration * Time.deltaTime
+        );
+
+        // 常に機首方向へ前進
+        transform.position +=
+            transform.forward *
+            currentSpeed *
+            Time.deltaTime;
+
+        UpdateBank(direction);
     }
 
-    // =====================================
-    // 射撃
-    // =====================================
-    void TryShoot()
+    // ====================================
+    // 旋回時のロール
+    // ====================================
+    void UpdateBank(Vector3 desiredDirection)
+    {
+        if (visualModel == null)
+            return;
+
+        float rightError = Vector3.Dot(
+            transform.right,
+            desiredDirection
+        );
+
+        float targetBank = Mathf.Clamp(
+            -rightError * maxBankAngle * 2f,
+            -maxBankAngle,
+            maxBankAngle
+        );
+
+        float t = 1f - Mathf.Exp(
+            -bankSmooth * Time.deltaTime
+        );
+
+        currentBank = Mathf.Lerp(
+            currentBank,
+            targetBank,
+            t
+        );
+
+        visualModel.localRotation =
+            initialModelRotation *
+            Quaternion.Euler(
+                0f,
+                0f,
+                currentBank
+            );
+    }
+
+    // ====================================
+    // プレイヤーの未来位置を予測
+    // ====================================
+    Vector3 PredictAimPoint(Vector3 origin)
+    {
+        float speed = Mathf.Max(1f, bulletSpeed);
+
+        float travelTime =
+            Vector3.Distance(
+                origin,
+                player.position
+            ) / speed;
+
+        Vector3 predicted = player.position;
+
+        for (int i = 0; i < 3; i++)
+        {
+            float time = Mathf.Clamp(
+                travelTime,
+                0f,
+                maxPredictionTime
+            );
+
+            predicted =
+                player.position + playerVelocity * time;
+
+            travelTime =
+                Vector3.Distance(origin, predicted) /
+                speed;
+        }
+
+        return predicted;
+    }
+
+    // ====================================
+    // 予測射撃
+    // ====================================
+    void TryShoot(float distance)
     {
         if (bulletPrefab == null || muzzle == null)
+            return;
+
+        if (distance > fireRange)
             return;
 
         if (fireTimer < Mathf.Max(0.01f, fireInterval))
             return;
 
-        Vector3 targetDirection =
-            player.position - muzzle.position;
+        Vector3 target =
+            PredictAimPoint(muzzle.position);
 
-        if (targetDirection.sqrMagnitude < 0.0001f)
+        Vector3 direction =
+            target - muzzle.position;
+
+        if (direction.sqrMagnitude < 0.001f)
             return;
 
+        direction.Normalize();
+
         float angle = Vector3.Angle(
-            muzzle.forward,
-            targetDirection
+            transform.forward,
+            direction
         );
+
+        if (showAimDebug)
+        {
+            Debug.DrawRay(
+                muzzle.position,
+                direction * distance,
+                Color.yellow,
+                0.2f
+            );
+        }
 
         if (angle > fireAngle)
             return;
 
+        Shoot(direction);
         fireTimer = 0f;
+    }
 
+    // ====================================
+    // 弾の発射
+    // ====================================
+    void Shoot(Vector3 direction)
+    {
         GameObject bulletObject = Instantiate(
             bulletPrefab,
             muzzle.position,
-            muzzle.rotation
+            Quaternion.LookRotation(
+                direction,
+                transform.up
+            )
         );
 
         Bullet bullet =
@@ -494,34 +448,39 @@ public class EnemyAI : MonoBehaviour
 
         if (bullet != null)
         {
+            bullet.speed = bulletSpeed;
+
             bullet.Initialize(
                 ShipTeam.Enemy,
                 bulletDamage
             );
         }
+        else
+        {
+            Debug.LogWarning(
+                "弾PrefabにBullet.csがありません",
+                this
+            );
+        }
     }
 
-    // =====================================
-    // 範囲の可視化
-    // =====================================
+    // ====================================
+    // Sceneビューの範囲表示
+    // ====================================
     void OnDrawGizmosSelected()
     {
         Gizmos.color = Color.yellow;
-        Gizmos.DrawWireSphere(
-            transform.position,
-            detectDistance
-        );
 
-        Gizmos.color = Color.green;
         Gizmos.DrawWireSphere(
             transform.position,
-            attackDistance
+            fireRange
         );
 
         Gizmos.color = Color.red;
+
         Gizmos.DrawWireSphere(
             transform.position,
-            retreatDistance
+            minDistance
         );
     }
 }
