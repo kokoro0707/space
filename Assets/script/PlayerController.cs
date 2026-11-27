@@ -10,6 +10,12 @@ public class PlayerController : MonoBehaviour
     [Header("マウス回転速度")]
     public float rotationSpeed = 120f;
 
+    [Header("加速・減速")]
+    public float acceleration = 300f;
+    public float deceleration = 180f;
+
+    private float currentMoveSpeed;
+
     [Header("機体モデル")]
     public Transform visualModel;
 
@@ -39,6 +45,8 @@ public class PlayerController : MonoBehaviour
 
     void Start()
     {
+        currentMoveSpeed = moveSpeed; 
+
         if (visualModel != null)
         {
             initialVisualRotation =
@@ -130,18 +138,35 @@ public class PlayerController : MonoBehaviour
     // =================================
     // 通常移動
     // =================================
+    // =================================
+    // 通常移動
+    // =================================
     void MoveNormally(Vector3 moveInput)
     {
-        float speed =
+        // 目標速度
+        float targetSpeed =
             Input.GetKey(KeyCode.LeftShift)
             ? boostSpeed
             : moveSpeed;
+
+        // 加速・減速の切り替え
+        float changeSpeed =
+            targetSpeed > currentMoveSpeed
+            ? acceleration
+            : deceleration;
+
+        // 滑らかに速度を変化させる
+        currentMoveSpeed = Mathf.MoveTowards(
+            currentMoveSpeed,
+            targetSpeed,
+            changeSpeed * Time.deltaTime
+        );
 
         Vector3 move =
             transform.TransformDirection(moveInput);
 
         transform.position +=
-            move * speed * Time.deltaTime;
+            move * currentMoveSpeed * Time.deltaTime;
     }
 
     // =================================

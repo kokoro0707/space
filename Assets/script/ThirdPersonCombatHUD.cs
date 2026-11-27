@@ -87,66 +87,13 @@ public class ThirdPersonCombatHUD : MonoBehaviour
         hasAim = false;
         aimingAtEnemy = false;
 
-        if (playerShooting == null ||
-            playerShooting.muzzle == null)
+        if (playerShooting == null)
             return;
 
-        Transform muzzle = playerShooting.muzzle;
-
-        float range = Mathf.Max(1f, aimDistance);
-
-        Vector3 origin = muzzle.position;
-        Vector3 direction = muzzle.forward;
-
-        // âΩÇ‡ë_Ç¡ÇƒÇ¢Ç»Ç¢èÍçáÇÃè∆èÄà íu
-        aimPoint = origin + direction * range;
-
-        hasAim = true;
-
-        RaycastHit[] hits = Physics.RaycastAll(
-            origin,
-            direction,
-            range,
-            ~0,
-            QueryTriggerInteraction.Collide
+        hasAim = playerShooting.TryGetAimPoint(
+            out aimPoint,
+            out aimingAtEnemy
         );
-
-        float nearestDistance = range;
-
-        foreach (RaycastHit hit in hits)
-        {
-            ShipHealth ship =
-                hit.collider.GetComponentInParent<ShipHealth>();
-
-            EnemyBaseHealth targetBase =
-                hit.collider.GetComponentInParent<EnemyBaseHealth>();
-
-            bool isEnemy;
-
-            if (ship != null)
-            {
-                isEnemy =
-                    ship.Team == ShipTeam.Enemy &&
-                    ship.CurrentHP > 0;
-            }
-            else
-            {
-                isEnemy =
-                    targetBase != null &&
-                    targetBase.CurrentHP > 0;
-            }
-
-            if (!isEnemy)
-                continue;
-
-            if (hit.distance < nearestDistance)
-            {
-                nearestDistance = hit.distance;
-
-                aimPoint = hit.point;
-                aimingAtEnemy = true;
-            }
-        }
     }
 
     // ==================================
@@ -389,43 +336,21 @@ public class ThirdPersonCombatHUD : MonoBehaviour
     // ==================================
     void DrawAim()
     {
-        if (!hasAim)
+        if (!hasAim || worldCamera == null)
             return;
 
-        Vector3 displayAimPoint = aimPoint;
-
-        if (leadAimIndicator != null &&
-            leadAimIndicator.HasLead &&
-            playerShooting != null &&
-            playerShooting.muzzle != null)
-        {
-            Transform muzzle = playerShooting.muzzle;
-
-            displayAimPoint =
-                muzzle.position +
-                muzzle.forward *
-                leadAimIndicator.InterceptDistance;
-        }
-
-        Vector3 screen =
-            worldCamera.WorldToScreenPoint(displayAimPoint);
-
-        if (screen.z <= 0f)
-            return;
+        // ÉJÉÅÉââÊñ íÜâõÇ…å≈íË
+        Vector2 center = worldCamera.pixelRect.center;
 
         Vector2 p = new Vector2(
-            screen.x,
-            Screen.height - screen.y
+            center.x,
+            Screen.height - center.y
         );
 
-        if (p.x < 0 || p.x > Screen.width ||
-            p.y < 0 || p.y > Screen.height)
-            return;
+        Color color = aimingAtEnemy
+            ? enemyColor
+            : normalAimColor;
 
-        Color color =
-            aimingAtEnemy ? enemyColor : normalAimColor;
-
-        // è\éöè∆èÄ
         DrawLine(
             p + Vector2.left * 21f,
             p + Vector2.left * 8f,

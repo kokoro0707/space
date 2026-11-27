@@ -26,6 +26,8 @@ public class LeadAimIndicator : MonoBehaviour
     public bool HasLead { get; private set; }
     public float InterceptDistance { get; private set; }
 
+    public Vector3 LeadPoint => leadPoint; // ’Ç‰Á
+
     private Vector3 leadPoint;
     private ShipHealth currentTarget;
 
@@ -232,11 +234,13 @@ public class LeadAimIndicator : MonoBehaviour
                 targetPosition +
                 enemy.velocity * interceptTime;
 
+            Ray aimRay = playerShooting.GetCameraAimRay();
+
             Vector3 aimDirection =
-                predictedPosition - muzzle.position;
+                predictedPosition - aimRay.origin;
 
             float angle = Vector3.Angle(
-                muzzle.forward,
+                aimRay.direction,
                 aimDirection
             );
 
