@@ -210,7 +210,8 @@ public class GameManager : MonoBehaviour
 
         float y = 20f;
 
-        if (playerHealth != null)
+        if (playerHealth != null &&
+            !PlayerFlightHUD.HasVitalsHUD)
         {
             DrawLabel(
                 ref y,

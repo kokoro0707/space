@@ -50,6 +50,21 @@ public class PlayerMissileLauncher : MonoBehaviour
 
     public int CurrentAmmo => currentAmmo;
 
+    public float CooldownRemaining =>
+    Mathf.Max(0f, cooldownTimer);
+
+    public float ReloadRemaining =>
+        currentAmmo >= maxAmmo
+        ? 0f
+        : Mathf.Max(
+            0f,
+            Mathf.Max(0.1f, reloadInterval) - reloadTimer
+        );
+
+    public bool HasLockTarget =>
+        currentTarget != null &&
+        currentTarget.CurrentHP > 0;
+
     void Awake()
     {
         currentAmmo = Mathf.Max(1, maxAmmo);
@@ -331,6 +346,14 @@ public class PlayerMissileLauncher : MonoBehaviour
         if (GameManager.Instance != null &&
             GameManager.Instance.IsFinished)
             return;
+
+        // ‚±‚±‚©‚ç’Ç‰Á
+        if (PlayerFlightHUD.HasMissileHUD)
+        {
+            DrawLockMarker();
+            return;
+        }
+        // ‚±‚±‚Ü‚Å’Ç‰Á
 
         GUIStyle style =
             new GUIStyle(GUI.skin.label);
